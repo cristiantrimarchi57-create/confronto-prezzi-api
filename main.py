@@ -177,8 +177,7 @@ async def track_click(campaign_id: str, payload: AdEventIn) -> dict:
 
 
 @app.post("/api/v1/events", status_code=201)
-async def create_event(payload: AdEventIn):
-    @app.post("/api/v1/events", status_code=201)
+
 async def create_event(payload: AdEventIn):
     async with app.state.pool.acquire() as conn:
         await conn.execute(
