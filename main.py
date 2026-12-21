@@ -2,6 +2,8 @@ import os
 from typing import Optional
 import asyncpg
 from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+
 from pydantic import BaseModel
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -10,6 +12,19 @@ if not DATABASE_URL:
 
 app = FastAPI(title="Grocery Price Comparison & Retail Media API", version="1.0.0")
 pool: Optional[asyncpg.Pool] = None
+raw_origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://localhost:5173,http://localhost:3000",
+)
+origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=origins,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
 
 
 class AdEventIn(BaseModel):
