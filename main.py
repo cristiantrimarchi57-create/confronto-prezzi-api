@@ -3,7 +3,6 @@ from typing import Optional
 import asyncpg
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-
 from pydantic import BaseModel
 
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -29,12 +28,26 @@ app.add_middleware(
 
 class AdEventIn(BaseModel):
     session_hash: Optional[str] = None
+    campaign_id: Optional[str] = None
+    event_type: Optional[str] = None
 
 
 @app.on_event("startup")
 async def startup() -> None:
     global pool
     pool = await asyncpg.create_pool(dsn=DATABASE_URL, min_size=1, max_size=5)
+    async with pool.acquire() as conn:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ad_events (
+                id BIGSERIAL PRIMARY KEY,
+                campaign_id UUID NOT NULL,
+                event_type VARCHAR(32) NOT NULL,
+                session_hash TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            """
+        )
 
 
 @app.on_event("shutdown")
@@ -175,25 +188,14 @@ async def track_click(campaign_id: str, payload: AdEventIn) -> dict:
     return {"status": "recorded", "event_type": "CLICK"}
 
 
-
 @app.post("/api/v1/events", status_code=201)
-
 async def create_event(payload: AdEventIn):
-    async with app.state.pool.acquire() as conn:
-        await conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS ad_events (
-                id BIGSERIAL PRIMARY KEY,
-                campaign_id UUID NOT NULL,
-                event_type VARCHAR(32) NOT NULL,
-                session_hash TEXT,
-                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-            );
-            """
-        )
-        if not payload.campaign_id:
-            return {"status": "ignored"}
-        event_type = (payload.event_type or "IMPRESSION").upper()
+    assert pool is not None
+    if not payload.campaign_id:
+        return {"status": "ignored"}
+
+    event_type = (payload.event_type or "IMPRESSION").upper()
+    async with pool.acquire() as conn:
         await conn.execute(
             """
             INSERT INTO ad_events (campaign_id, event_type, session_hash)
@@ -204,5 +206,4 @@ async def create_event(payload: AdEventIn):
             payload.session_hash,
         )
     return {"status": "recorded", "event_type": event_type}
-
 
