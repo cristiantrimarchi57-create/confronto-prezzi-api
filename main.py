@@ -173,3 +173,34 @@ async def track_click(campaign_id: str, payload: AdEventIn) -> dict:
                 campaign_id,
             )
     return {"status": "recorded", "event_type": "CLICK"}
+
+
+
+@app.post("/api/v1/events", status_code=201)
+async def create_event(payload: AdEventIn):
+    async with app.state.pool.acquire() as conn:
+        await conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS ad_events (
+                id BIGSERIAL PRIMARY KEY,
+                campaign_id UUID NOT NULL,
+                event_type VARCHAR(32) NOT NULL,
+                session_hash TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+            """
+        )
+        if not payload.campaign_id:
+            return {"status": "ignored"}
+        event_type = (payload.event_type or "IMPRESSION").upper()
+        await conn.execute(
+            """
+            INSERT INTO ad_events (campaign_id, event_type, session_hash)
+            VALUES ($1::uuid, $2, $3)
+            """,
+            payload.campaign_id,
+            event_type,
+            payload.session_hash,
+        )
+    return {"status": "recorded", "event_type": event_type}
+
