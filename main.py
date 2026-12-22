@@ -11,19 +11,20 @@ if not DATABASE_URL:
 
 app = FastAPI(title="Grocery Price Comparison & Retail Media API", version="1.0.0")
 pool: Optional[asyncpg.Pool] = None
-raw_origins = os.getenv(
-    "CORS_ORIGINS",
-    "http://localhost:5173,http://localhost:3000",
-)
-origins = [o.strip() for o in raw_origins.split(",") if o.strip()]
+origins = [
+    "http://localhost:5173",
+    "http://localhost:3000",
+    "https://confronto-prezzi-web.vercel.app",
+]
 
 app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=False,
-    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_methods=["*"],
     allow_headers=["*"],
 )
+
 
 
 class AdEventIn(BaseModel):
