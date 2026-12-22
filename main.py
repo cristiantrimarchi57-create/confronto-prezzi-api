@@ -26,7 +26,6 @@ app.add_middleware(
 )
 
 
-
 class AdEventIn(BaseModel):
     session_hash: Optional[str] = None
     campaign_id: Optional[str] = None
@@ -65,6 +64,26 @@ async def shutdown() -> None:
 @app.get("/health")
 async def health() -> dict:
     return {"status": "ok"}
+
+
+@app.get("/api/v1/products/search")
+async def search_products(q: str = Query(..., min_length=2)) -> list[dict]:
+    assert pool is not None
+    pattern = f"%{q}%"
+    async with pool.acquire() as conn:
+        rows = await conn.fetch(
+            """
+            SELECT id, ean, name, brand, category, unit_label
+            FROM products
+            WHERE name ILIKE $1
+               OR brand ILIKE $1
+               OR ean ILIKE $1
+            ORDER BY name ASC
+            LIMIT 10
+            """,
+            pattern,
+        )
+        return [dict(r) for r in rows]
 
 
 @app.get("/api/v1/products/{ean}/compare")
@@ -216,4 +235,3 @@ async def create_event(payload: AdEventIn):
             payload.supermarket_id,
         )
     return {"status": "recorded", "event_type": event_type, "id": row["id"]}
-
