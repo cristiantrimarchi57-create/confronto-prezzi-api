@@ -30,6 +30,8 @@ class AdEventIn(BaseModel):
     session_hash: Optional[str] = None
     campaign_id: Optional[str] = None
     event_type: Optional[str] = None
+    ean: Optional[str] = None
+    supermarket_id: Optional[str] = None
 
 
 @app.on_event("startup")
@@ -41,9 +43,11 @@ async def startup() -> None:
             """
             CREATE TABLE IF NOT EXISTS ad_events (
                 id BIGSERIAL PRIMARY KEY,
-                campaign_id UUID NOT NULL,
+                campaign_id UUID,
                 event_type VARCHAR(32) NOT NULL,
                 session_hash TEXT,
+                ean TEXT,
+                supermarket_id UUID,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
             """
@@ -136,11 +140,13 @@ async def track_impression(campaign_id: str, payload: AdEventIn) -> dict:
 
             await conn.execute(
                 """
-                INSERT INTO ad_events (campaign_id, event_type, session_hash)
-                VALUES ($1::uuid, 'IMPRESSION', $2)
+                INSERT INTO ad_events (campaign_id, event_type, session_hash, ean, supermarket_id)
+                VALUES ($1::uuid, 'IMPRESSION', $2, $3, $4::uuid)
                 """,
                 campaign_id,
                 payload.session_hash,
+                payload.ean,
+                payload.supermarket_id,
             )
             await conn.execute(
                 "UPDATE ad_campaigns SET impressions = impressions + 1 WHERE id = $1::uuid",
@@ -170,11 +176,13 @@ async def track_click(campaign_id: str, payload: AdEventIn) -> dict:
 
             await conn.execute(
                 """
-                INSERT INTO ad_events (campaign_id, event_type, session_hash)
-                VALUES ($1::uuid, 'CLICK', $2)
+                INSERT INTO ad_events (campaign_id, event_type, session_hash, ean, supermarket_id)
+                VALUES ($1::uuid, 'CLICK', $2, $3, $4::uuid)
                 """,
                 campaign_id,
                 payload.session_hash,
+                payload.ean,
+                payload.supermarket_id,
             )
             await conn.execute(
                 """
@@ -191,19 +199,20 @@ async def track_click(campaign_id: str, payload: AdEventIn) -> dict:
 @app.post("/api/v1/events", status_code=201)
 async def create_event(payload: AdEventIn):
     assert pool is not None
-    if not payload.campaign_id:
-        return {"status": "ignored"}
 
     event_type = (payload.event_type or "IMPRESSION").upper()
     async with pool.acquire() as conn:
-        await conn.execute(
+        row = await conn.fetchrow(
             """
-            INSERT INTO ad_events (campaign_id, event_type, session_hash)
-            VALUES ($1::uuid, $2, $3)
+            INSERT INTO ad_events (campaign_id, event_type, session_hash, ean, supermarket_id)
+            VALUES ($1::uuid, $2, $3, $4, $5::uuid)
+            RETURNING id
             """,
             payload.campaign_id,
             event_type,
             payload.session_hash,
+            payload.ean,
+            payload.supermarket_id,
         )
-    return {"status": "recorded", "event_type": event_type}
+    return {"status": "recorded", "event_type": event_type, "id": row["id"]}
 
